@@ -104,6 +104,29 @@ import CheckboxDescription from "@/components/demos/checkbox-description"
 import CheckboxDisabled from "@/components/demos/checkbox-disabled"
 import CheckboxGroup from "@/components/demos/checkbox-group"
 import CheckboxTable from "@/components/demos/checkbox-table"
+import CodeBlockActions from "@/components/demos/code-block-actions"
+import CodeBlockAnsi from "@/components/demos/code-block-ansi"
+import CodeBlockBasic from "@/components/demos/code-block-basic"
+import CodeBlockChat from "@/components/demos/code-block-chat"
+import CodeBlockDemo from "@/components/demos/code-block-demo"
+import CodeBlockDestructive from "@/components/demos/code-block-destructive"
+import CodeBlockDiff from "@/components/demos/code-block-diff"
+import CodeBlockFloatingActions from "@/components/demos/code-block-floating-actions"
+import CodeBlockHeader from "@/components/demos/code-block-header"
+import CodeBlockHeight from "@/components/demos/code-block-height"
+import CodeBlockHighlightedLines from "@/components/demos/code-block-highlighted-lines"
+import CodeBlockHighlighting from "@/components/demos/code-block-highlighting"
+import CodeBlockLanguages from "@/components/demos/code-block-languages"
+import CodeBlockLineNumbers from "@/components/demos/code-block-line-numbers"
+import CodeBlockShowMore from "@/components/demos/code-block-show-more"
+import CodeBlockShowMoreScroll from "@/components/demos/code-block-show-more-scroll"
+import CodeBlockSize from "@/components/demos/code-block-size"
+import CodeBlockStartLine from "@/components/demos/code-block-start-line"
+import CodeBlockStreaming from "@/components/demos/code-block-streaming"
+import CodeBlockTabs from "@/components/demos/code-block-tabs"
+import CodeBlockTrace from "@/components/demos/code-block-trace"
+import CodeBlockTypeset from "@/components/demos/code-block-typeset"
+import CodeBlockWrap from "@/components/demos/code-block-wrap"
 import CollapsibleBasic from "@/components/demos/collapsible-basic"
 import CollapsibleDemo from "@/components/demos/collapsible-demo"
 import CollapsibleFileTree from "@/components/demos/collapsible-file-tree"
@@ -476,6 +499,22 @@ import { TooltipDisabledButton } from "@/components/demos/tooltip-disabled-butto
 import { TooltipSide } from "@/components/demos/tooltip-side"
 import { TooltipWithKeyboardShortcut } from "@/components/demos/tooltip-with-keyboard-shortcut"
 
+import TraceCollapsible from "@/components/demos/trace-collapsible"
+import TraceCommit from "@/components/demos/trace-commit"
+import TraceDemo from "@/components/demos/trace-demo"
+import TraceDescription from "@/components/demos/trace-description"
+import TraceDialog from "@/components/demos/trace-dialog"
+import TraceGroup from "@/components/demos/trace-group"
+import TraceLink from "@/components/demos/trace-link"
+import TraceOpen from "@/components/demos/trace-open"
+import TraceSheet from "@/components/demos/trace-sheet"
+import TraceSources from "@/components/demos/trace-sources"
+import TraceStatic from "@/components/demos/trace-static"
+import TraceStatus from "@/components/demos/trace-status"
+import TraceSteps from "@/components/demos/trace-steps"
+import TraceThinking from "@/components/demos/trace-thinking"
+import TraceToolCalls from "@/components/demos/trace-tool-calls"
+import TraceTurn from "@/components/demos/trace-turn"
 export const demos: Record<string, ComponentType> = {
   "accordion-basic": AccordionBasic,
   "accordion-borders": AccordionBorders,
@@ -582,6 +621,29 @@ export const demos: Record<string, ComponentType> = {
   "checkbox-disabled": CheckboxDisabled,
   "checkbox-group": CheckboxGroup,
   "checkbox-table": CheckboxTable,
+  "code-block-actions": CodeBlockActions,
+  "code-block-ansi": CodeBlockAnsi,
+  "code-block-basic": CodeBlockBasic,
+  "code-block-chat": CodeBlockChat,
+  "code-block-demo": CodeBlockDemo,
+  "code-block-destructive": CodeBlockDestructive,
+  "code-block-diff": CodeBlockDiff,
+  "code-block-floating-actions": CodeBlockFloatingActions,
+  "code-block-header": CodeBlockHeader,
+  "code-block-height": CodeBlockHeight,
+  "code-block-highlighted-lines": CodeBlockHighlightedLines,
+  "code-block-highlighting": CodeBlockHighlighting,
+  "code-block-languages": CodeBlockLanguages,
+  "code-block-line-numbers": CodeBlockLineNumbers,
+  "code-block-show-more": CodeBlockShowMore,
+  "code-block-show-more-scroll": CodeBlockShowMoreScroll,
+  "code-block-size": CodeBlockSize,
+  "code-block-start-line": CodeBlockStartLine,
+  "code-block-streaming": CodeBlockStreaming,
+  "code-block-tabs": CodeBlockTabs,
+  "code-block-trace": CodeBlockTrace,
+  "code-block-typeset": CodeBlockTypeset,
+  "code-block-wrap": CodeBlockWrap,
   "collapsible-basic": CollapsibleBasic,
   "collapsible-demo": CollapsibleDemo,
   "collapsible-file-tree": CollapsibleFileTree,
@@ -953,4 +1015,20 @@ export const demos: Record<string, ComponentType> = {
   "tooltip-disabled-button": TooltipDisabledButton,
   "tooltip-side": TooltipSide,
   "tooltip-with-keyboard-shortcut": TooltipWithKeyboardShortcut,
+  "trace-collapsible": TraceCollapsible,
+  "trace-commit": TraceCommit,
+  "trace-demo": TraceDemo,
+  "trace-description": TraceDescription,
+  "trace-dialog": TraceDialog,
+  "trace-group": TraceGroup,
+  "trace-link": TraceLink,
+  "trace-open": TraceOpen,
+  "trace-sheet": TraceSheet,
+  "trace-sources": TraceSources,
+  "trace-static": TraceStatic,
+  "trace-status": TraceStatus,
+  "trace-steps": TraceSteps,
+  "trace-thinking": TraceThinking,
+  "trace-tool-calls": TraceToolCalls,
+  "trace-turn": TraceTurn,
 }

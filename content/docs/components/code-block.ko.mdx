@@ -1,0 +1,1748 @@
+---
+title: Code Block (코드 블록)
+description: 코드, 터미널 출력, diff를 표시합니다. 헤더, 줄 번호, 복사 버튼을 선택해서 붙일 수 있습니다.
+---
+
+<ComponentPreview name="code-block-demo">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { IconDownload, IconFileCode, IconTextWrap } from "@tabler/icons-react"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import { Button } from "@/components/ui/button"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const code = `import { streamText } from "ai"
+
+export async function POST(request: Request) {
+  const { messages } = await request.json()
+
+  const result = streamText({
+    model: "anthropic/claude-sonnet-4.5",
+    system: "You are a helpful assistant. Answer in one short paragraph.",
+    messages,
+  })
+
+  return result.toUIMessageStreamResponse()
+}`
+
+function download(value: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([value], { type: "text/plain" }))
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+export default function CodeBlockDemo() {
+  const [wrap, setWrap] = React.useState(false)
+  const lines = useHighlightedCode(code, "ts")
+
+  return (
+    <div className="w-full max-w-lg">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <IconFileCode />
+            app/api/chat/route.ts
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="줄바꿈"
+              aria-pressed={wrap}
+              className="aria-pressed:text-foreground"
+              onClick={() => setWrap(!wrap)}
+            >
+              <IconTextWrap />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="다운로드"
+              onClick={() => download(code, "route.ts")}
+            >
+              <IconDownload />
+            </Button>
+            <CodeBlockCopyButton value={code} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap={wrap} lineNumbers>
+          {lines.map((line, index) => (
+            <CodeBlockLine
+              key={index}
+              variant={index >= 5 && index <= 9 ? "highlighted" : "default"}
+            >
+              {line}
+            </CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+`CodeBlock`은 코드, 터미널 출력, 로그, diff를 표시합니다. 제목과 작업 버튼이 들어가는 헤더, 줄 번호, 줄바꿈, diff 줄과 강조 줄을 지원하고, [Trace](/docs/components/trace) 안의 도구 출력에 쓰는 작은 크기도 있습니다.
+
+구문 강조는 선택 사항이며 별도의 훅에 들어 있어서, 일반 출력만 보여 주는 블록은 가볍게 유지됩니다.
+
+## 설치
+
+```bash
+bunx shadcn@latest add @ondo-ui/code-block
+```
+
+[구문 강조](#구문-강조)에 쓰는 `use-highlighted-code` 훅(`hooks/use-highlighted-code.ts`, `lib/highlighter.tsx`)도 함께 설치되고, `shiki`가 의존성으로 추가됩니다.
+
+## 사용법
+
+```tsx showLineNumbers
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockFooter,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+```
+
+```tsx showLineNumbers
+<CodeBlock>
+  <CodeBlockHeader>
+    <CodeBlockTitle>터미널</CodeBlockTitle>
+    <CodeBlockActions>
+      <CodeBlockCopyButton value={output} />
+    </CodeBlockActions>
+  </CodeBlockHeader>
+  <CodeBlockContent>{output}</CodeBlockContent>
+</CodeBlock>
+```
+
+## Composition
+
+```text
+CodeBlock
+├── CodeBlockHeader
+│   ├── CodeBlockTitle
+│   └── CodeBlockActions
+│       └── CodeBlockCopyButton
+├── CodeBlockActions (헤더가 없을 때 떠 있는 작업 버튼)
+├── CodeBlockContent
+│   └── CodeBlockLine
+└── CodeBlockFooter
+```
+
+`CodeBlockContent`에는 문자열이나 `CodeBlockLine` 목록을 넣습니다. 줄 변형이나 강조된 토큰이 필요하면 줄 단위로 넣으세요.
+
+## 특징
+
+- **스트리밍 비용이 낮습니다.** 문자열 자식은 텍스트 노드 하나로 렌더링되고, 하이라이터는 코드가 들어오는 동안 새 줄만 토큰화합니다.
+- **깔끔하게 복사됩니다.** 줄 번호와 diff 표시는 선택 영역에서 빠지고, 빈 줄은 복사해도 유지됩니다.
+- **항상 왼쪽에서 오른쪽으로 읽힙니다.** 콘텐츠는 늘 `dir="ltr"`이고, 헤더는 페이지 방향을 따릅니다.
+- **WASM 없이 강조합니다.** `useHighlightedCode`는 Shiki의 JavaScript 엔진을 쓰고, 각 언어를 처음 쓸 때 불러오며, 터미널 출력의 ANSI 색상도 렌더링합니다. 서버에서는 `highlightCode`를 쓰면 Shiki가 클라이언트 번들에 들어가지 않습니다.
+- **코드가 나오는 곳 어디에나 맞습니다.** [Message](/docs/components/message), [Trace](/docs/components/trace) 행, [Tabs](/docs/components/tabs), [Dialog](/docs/components/dialog), `typeset` 컨테이너 안에서 쓸 수 있습니다.
+- **키보드로 스크롤할 수 있습니다.** 콘텐츠에 포커스할 수 있고, 떠 있는 작업 버튼은 호버뿐 아니라 포커스에도 나타납니다.
+
+## 예시
+
+### 기본
+
+`CodeBlockContent`에 문자열을 넘깁니다. 텍스트 노드 하나로 렌더링되므로 출력이 스트리밍되는 동안에도 가볍습니다.
+
+<ComponentPreview name="code-block-basic">
+
+```tsx
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+
+const output = `$ pnpm build
+> next build
+
+ ✓ Compiled successfully in 4.2s
+ ✓ Generating static pages (12/12)
+
+Route (app)                Size  First Load JS
+┌ ○ /                    1.9 kB         112 kB
+├ ○ /_not-found           993 B         103 kB
+└ ƒ /api/chat             141 B         102 kB`
+
+export default function CodeBlockBasic() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockContent>{output}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 헤더
+
+`CodeBlockHeader`에는 `CodeBlockTitle`과 `CodeBlockActions`가 들어갑니다. `CodeBlockCopyButton`은 `value`를 복사합니다.
+
+<ComponentPreview name="code-block-header">
+
+```tsx
+import { IconTerminal } from "@tabler/icons-react"
+
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader as CodeBlockHeaderComponent,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const command = "pnpm add ai @ai-sdk/react zod"
+
+const output = `$ ${command}
+Packages: +14
+Progress: resolved 412, reused 398, downloaded 14, added 14, done
+Done in 2.8s using pnpm v10.18.0`
+
+export default function CodeBlockHeader() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeaderComponent>
+          <CodeBlockTitle>
+            <IconTerminal />
+            터미널
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={command} />
+          </CodeBlockActions>
+        </CodeBlockHeaderComponent>
+        <CodeBlockContent>{output}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+제목이 길면 잘립니다. 제목을 파일로 연결하려면 `CodeBlockTitle`을 앵커로 감싸세요.
+
+```tsx showLineNumbers
+<CodeBlockHeader>
+  <a href="/files/route.ts">
+    <CodeBlockTitle>app/api/chat/route.ts</CodeBlockTitle>
+  </a>
+</CodeBlockHeader>
+```
+
+### 작업 버튼
+
+`CodeBlockActions`에는 버튼을 몇 개든 넣을 수 있습니다. 줄바꿈 토글은 상태를 직접 관리하고 `wrap`에 넘기세요.
+
+<ComponentPreview name="code-block-actions">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { IconDownload, IconTerminal, IconTextWrap } from "@tabler/icons-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  CodeBlock,
+  CodeBlockActions as CodeBlockActionsComponent,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const output = `$ pnpm lint
+apps/web/components/message-list.tsx
+  18:22  error  'messages' is possibly 'undefined'. Add a guard before calling map  @typescript-eslint/no-unsafe-call
+  42:7   warning  React Hook React.useEffect has a missing dependency: 'scrollToBottom'  react-hooks/exhaustive-deps
+
+✖ 2 problems (1 error, 1 warning)`
+
+function download(value: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([value], { type: "text/plain" }))
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+export default function CodeBlockActions() {
+  const [wrap, setWrap] = React.useState(true)
+
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <IconTerminal />
+            터미널
+          </CodeBlockTitle>
+          <CodeBlockActionsComponent>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="줄바꿈"
+              aria-pressed={wrap}
+              className="aria-pressed:text-foreground"
+              onClick={() => setWrap(!wrap)}
+            >
+              <IconTextWrap />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="다운로드"
+              onClick={() => download(output, "lint.log")}
+            >
+              <IconDownload />
+            </Button>
+            <CodeBlockCopyButton value={output} />
+          </CodeBlockActionsComponent>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap={wrap}>{output}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 떠 있는 작업 버튼
+
+헤더 없이 `CodeBlockActions`를 `CodeBlock` 바로 안에 넣으면, 작업 버튼이 위쪽 끝에 떠 있고 블록에 호버하거나 포커스할 때까지 숨겨집니다. 터치 화면에서는 항상 보입니다.
+
+<ComponentPreview name="code-block-floating-actions">
+
+```tsx
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+} from "@/components/ui/code-block"
+
+const output = `$ pnpm add ai @ai-sdk/react zod
+Progress: resolved 412, reused 398, downloaded 14, added 14, done
+dependencies:
++ @ai-sdk/react 3.0.12
++ ai 6.0.12
++ zod 4.1.12
+Done in 2.8s using pnpm v10.18.0`
+
+export default function CodeBlockFloatingActions() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={output} />
+        </CodeBlockActions>
+        <CodeBlockContent>{output}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 줄 번호
+
+`CodeBlockContent`에 `lineNumbers`를 추가합니다. 문자열 자식은 줄 단위로 나뉘고, 줄 번호는 선택해서 복사할 때 함께 복사되지 않습니다.
+
+<ComponentPreview name="code-block-line-numbers">
+
+```tsx
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+
+const code = `{
+  "name": "chat",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build"
+  }
+}`
+
+export default function CodeBlockLineNumbers() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockContent lineNumbers>{code}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 시작 줄
+
+파일 중간에서 가져온 코드 조각이라면 `startLine`으로 줄 번호를 원하는 줄부터 매깁니다. 줄 번호 영역은 가장 긴 번호에 맞춰 넓어집니다.
+
+<ComponentPreview name="code-block-start-line">
+
+```tsx
+"use client"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const code = `  if (!session) {
+    redirect("/login")
+  }
+
+  const projects = await db.project.findMany({
+    where: { ownerId: session.user.id },
+    orderBy: { updatedAt: "desc" },
+  })
+
+  return <ProjectList projects={projects} />
+}`
+
+export default function CodeBlockStartLine() {
+  const lines = useHighlightedCode(code, "tsx")
+
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>app/dashboard/page.tsx</CodeBlockTitle>
+        </CodeBlockHeader>
+        <CodeBlockContent lineNumbers startLine={995}>
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 줄바꿈
+
+긴 줄은 기본적으로 가로 스크롤됩니다. `wrap`을 추가하면 줄바꿈되며, 도구 출력과 오류 메시지에 잘 맞습니다. 읽는 사람이 직접 전환하게 하려면 [작업 버튼](#작업-버튼)을 참고하세요.
+
+<ComponentPreview name="code-block-wrap">
+
+```tsx
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+
+const output = `Error: The model "anthropic/claude-sonnet-4.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.`
+
+export default function CodeBlockWrap() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4">
+      <CodeBlock>
+        <CodeBlockContent>{output}</CodeBlockContent>
+      </CodeBlock>
+      <CodeBlock>
+        <CodeBlockContent wrap>{output}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 강조 줄
+
+각 줄을 `CodeBlockLine`으로 렌더링하고, 눈에 띄게 할 줄에 `variant="highlighted"`를 지정합니다.
+
+<ComponentPreview name="code-block-highlighted-lines">
+
+```tsx
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+} from "@/components/ui/code-block"
+
+const code = `export default {
+  experimental: {
+    reactCompiler: true,
+    viewTransition: true,
+  },
+  images: {
+    remotePatterns: [{ hostname: "avatars.githubusercontent.com" }],
+  },
+}`
+
+const highlighted = [2, 3]
+
+export default function CodeBlockHighlightedLines() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockContent lineNumbers>
+          {code.split("\n").map((line, index) => (
+            <CodeBlockLine
+              key={index}
+              variant={highlighted.includes(index) ? "highlighted" : "default"}
+            >
+              {line}
+            </CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### Diff
+
+`CodeBlockLine`에 `variant="added"` 또는 `variant="removed"`를 지정합니다. 각각 `+` 또는 `−` 표시가 붙습니다.
+
+<ComponentPreview name="code-block-diff">
+
+```tsx
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const patch = ` export function Greeting({ name }: { name: string }) {
+-  return <p>Hello, {name}</p>
++  return <p className="text-sm text-muted-foreground">
++    Hello, {name}!
++  </p>
+ }`
+
+function getVariant(line: string) {
+  if (line.startsWith("+")) {
+    return "added"
+  }
+
+  if (line.startsWith("-")) {
+    return "removed"
+  }
+
+  return "default"
+}
+
+export default function CodeBlockDiff() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>components/greeting.tsx</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={patch} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent>
+          {patch.split("\n").map((line, index) => (
+            <CodeBlockLine key={index} variant={getVariant(line)}>
+              {line.slice(1)}
+            </CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 높이
+
+`CodeBlockContent`에 `max-h-*` 클래스를 주어 높이를 제한합니다. 콘텐츠는 블록 안에서 스크롤됩니다.
+
+<ComponentPreview name="code-block-height">
+
+```tsx
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const logs = Array.from(
+  { length: 40 },
+  (_, index) =>
+    `[${String(index + 1).padStart(2, "0")}] GET /api/chat 200 in ${12 + ((index * 7) % 40)}ms`
+).join("\n")
+
+export default function CodeBlockHeight() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>로그</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={logs} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent className="max-h-48 scroll-fade-y">
+          {logs}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+`CodeBlockContent`는 스크롤할 때 [`scroll-fade`](/docs/utils/scroll-fade)로 가장자리를 흐리게 처리합니다. 기본은 좌우이고, 줄바꿈할 때는 위아래입니다. 높이를 제한했지만 줄바꿈하지 않는 블록에는 `scroll-fade-y`를 추가하세요.
+
+### 더 보기
+
+`CodeBlockFooter`는 콘텐츠 아래의 슬롯입니다. 더 보기를 만들려면 접혀 있는 동안 콘텐츠 높이를 제한하고, 푸터에 ghost `xs` `Button`을 넣습니다.
+
+<ComponentPreview name="code-block-show-more">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { IconChevronDown } from "@tabler/icons-react"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import { Button } from "@/components/ui/button"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockFooter,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const code = `"use client"
+
+import * as React from "react"
+import { useChat } from "@ai-sdk/react"
+
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+
+export function Chat() {
+  const [input, setInput] = React.useState("")
+  const { messages, sendMessage, status } = useChat()
+
+  return (
+    <div className="flex flex-col gap-4">
+      {messages.map((message) => (
+        <div key={message.id}>
+          {message.parts.map((part, index) =>
+            part.type === "text" ? <p key={index}>{part.text}</p> : null
+          )}
+        </div>
+      ))}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          sendMessage({ text: input })
+          setInput("")
+        }}
+      >
+        <Input value={input} onChange={(event) => setInput(event.target.value)} />
+        <Button disabled={status !== "ready"}>Send</Button>
+      </form>
+    </div>
+  )
+}`
+
+export default function CodeBlockShowMore() {
+  const [expanded, setExpanded] = React.useState(false)
+  const lines = useHighlightedCode(code, "tsx")
+  const id = React.useId()
+
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>components/chat.tsx</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={code} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent
+          id={id}
+          lineNumbers
+          className={
+            expanded ? undefined : "max-h-64 scroll-fade-y overflow-y-hidden"
+          }
+        >
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+        <CodeBlockFooter className="justify-center">
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={expanded}
+            aria-controls={id}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <IconChevronDown
+              data-icon="inline-start"
+              className="transition-transform in-aria-expanded:rotate-180"
+            />
+            {expanded ? "접기" : "더 보기"}
+          </Button>
+        </CodeBlockFooter>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+긴 블록이 페이지를 다 차지하지 않게 하려면 제한을 없애는 대신 더 높이세요. 펼친 콘텐츠는 스크롤되고, 스크롤할 때 가장자리가 흐려집니다.
+
+<ComponentPreview name="code-block-show-more-scroll">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { IconChevronDown } from "@tabler/icons-react"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import { Button } from "@/components/ui/button"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockFooter,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const code = `"use client"
+
+import * as React from "react"
+import { useChat } from "@ai-sdk/react"
+
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+
+export function Chat() {
+  const [input, setInput] = React.useState("")
+  const { messages, sendMessage, status } = useChat()
+
+  return (
+    <div className="flex flex-col gap-4">
+      {messages.map((message) => (
+        <div key={message.id}>
+          {message.parts.map((part, index) =>
+            part.type === "text" ? <p key={index}>{part.text}</p> : null
+          )}
+        </div>
+      ))}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          sendMessage({ text: input })
+          setInput("")
+        }}
+      >
+        <Input value={input} onChange={(event) => setInput(event.target.value)} />
+        <Button disabled={status !== "ready"}>Send</Button>
+      </form>
+    </div>
+  )
+}`
+
+export default function CodeBlockShowMoreScroll() {
+  const [expanded, setExpanded] = React.useState(false)
+  const lines = useHighlightedCode(code, "tsx")
+  const id = React.useId()
+
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>components/chat.tsx</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={code} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent
+          id={id}
+          lineNumbers
+          className={
+            expanded
+              ? "max-h-96 scroll-fade-y"
+              : "max-h-64 scroll-fade-y overflow-y-hidden"
+          }
+        >
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+        <CodeBlockFooter className="justify-center">
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={expanded}
+            aria-controls={id}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <IconChevronDown
+              data-icon="inline-start"
+              className="transition-transform in-aria-expanded:rotate-180"
+            />
+            {expanded ? "접기" : "더 보기"}
+          </Button>
+        </CodeBlockFooter>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 크기
+
+도구 출력과 [Trace](#trace) 출력에는 `size="sm"`을 씁니다. 안쪽 여백이 더 좁고 글자가 `text-xs`입니다.
+
+<ComponentPreview name="code-block-size">
+
+```tsx
+import { IconTerminal } from "@tabler/icons-react"
+
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const output = `$ pnpm add ai @ai-sdk/react zod
+Progress: resolved 412, reused 398, downloaded 14, added 14, done
+Done in 2.8s using pnpm v10.18.0`
+
+export default function CodeBlockSize() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <IconTerminal />
+            터미널
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={output} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap>{output}</CodeBlockContent>
+      </CodeBlock>
+      <CodeBlock size="sm">
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <IconTerminal />
+            터미널
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={output} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap>{output}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### Destructive
+
+오류나 실패한 출력에는 `variant="destructive"`를 씁니다.
+
+<ComponentPreview name="code-block-destructive">
+
+```tsx
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const error = `TypeError: Cannot read properties of undefined (reading 'map')
+    at MessageList (components/message-list.tsx:18:22)
+    at renderWithHooks (react-dom.development.js:16305:18)`
+
+export default function CodeBlockDestructive() {
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock variant="destructive">
+        <CodeBlockHeader>
+          <CodeBlockTitle>오류</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={error} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap>{error}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### Trace
+
+도구 출력과 터미널 출력은 `size="sm"`인 `CodeBlock`을 `TraceCollapsibleContent` 안에 넣습니다. `CodeBlockContent`에 `wrap`과 `max-h-64` 클래스를 추가하면 긴 출력이 Trace 안에서 줄바꿈되고 스크롤됩니다. 블록이 자체 글자 색을 지정하므로 `TraceCollapsibleContent`의 흐린 글자 색이 적용되지 않습니다.
+
+<ComponentPreview name="code-block-trace">
+
+```tsx
+import { IconTerminal } from "@tabler/icons-react"
+
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+const output = `$ node --version
+v24.18.0`
+
+const error = `$ pnpm dev
+Error: listen EADDRINUSE: address already in use :::3000
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)`
+
+export default function CodeBlockTrace() {
+  return (
+    <div className="w-full max-w-md">
+      <Trace>
+        <TraceCollapsible defaultOpen>
+          <TraceCollapsibleTrigger>
+            <TraceLine>
+              <TraceIcon>
+                <IconTerminal />
+              </TraceIcon>
+              <TraceTitle>node --version 실행함</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <CodeBlock size="sm">
+              <CodeBlockContent wrap className="max-h-64">
+                {output}
+              </CodeBlockContent>
+            </CodeBlock>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+        <TraceCollapsible defaultOpen>
+          <TraceCollapsibleTrigger>
+            <TraceLine status="error">
+              <TraceIcon>
+                <IconTerminal />
+              </TraceIcon>
+              <TraceTitle>pnpm dev 실행 실패</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <CodeBlock size="sm" variant="destructive">
+              <CodeBlockContent wrap className="max-h-64">
+                {error}
+              </CodeBlockContent>
+            </CodeBlock>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 탭
+
+[Tabs](/docs/components/tabs)로 여러 파일을 보여 줍니다. `TabsContent`마다 `CodeBlock`을 하나씩 넣습니다.
+
+<ComponentPreview name="code-block-tabs">
+
+```tsx
+"use client"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+
+const files = [
+  {
+    id: "route",
+    title: "app/api/chat/route.ts",
+    language: "ts",
+    code: `import { streamText } from "ai"
+
+export async function POST(request: Request) {
+  const { messages } = await request.json()
+  const result = streamText({ model: "anthropic/claude-sonnet-4.5", messages })
+
+  return result.toUIMessageStreamResponse()
+}`,
+  },
+  {
+    id: "chat",
+    title: "components/chat.tsx",
+    language: "tsx",
+    code: `"use client"
+
+import { useChat } from "@ai-sdk/react"
+
+export function Chat() {
+  const { messages } = useChat()
+
+  return <MessageList messages={messages} />
+}`,
+  },
+  {
+    id: "env",
+    title: ".env.local",
+    language: "bash",
+    code: "AI_GATEWAY_API_KEY=your-api-key",
+  },
+]
+
+function FileCode({ code, language }: { code: string; language: string }) {
+  const lines = useHighlightedCode(code, language)
+
+  return (
+    <CodeBlockContent lineNumbers>
+      {lines.map((line, index) => (
+        <CodeBlockLine key={index}>{line}</CodeBlockLine>
+      ))}
+    </CodeBlockContent>
+  )
+}
+
+export default function CodeBlockTabs() {
+  return (
+    <Tabs defaultValue="route" className="w-full max-w-md">
+      <TabsList>
+        {files.map((file) => (
+          <TabsTrigger key={file.id} value={file.id}>
+            {file.title.split("/").at(-1)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {files.map((file) => (
+        <TabsContent key={file.id} value={file.id}>
+          <CodeBlock>
+            <CodeBlockHeader>
+              <CodeBlockTitle>{file.title}</CodeBlockTitle>
+              <CodeBlockActions>
+                <CodeBlockCopyButton value={file.code} />
+              </CodeBlockActions>
+            </CodeBlockHeader>
+            <FileCode code={file.code} language={file.language} />
+          </CodeBlock>
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 메시지
+
+[Message](/docs/components/message) 안에서 문단 사이에 `CodeBlock`을 넣습니다.
+
+<ComponentPreview name="code-block-chat">
+
+```tsx
+"use client"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+import { Message, MessageContent } from "@/components/ui/message"
+
+const code = `import { streamText } from "ai"
+
+export async function POST(request: Request) {
+  const { messages } = await request.json()
+
+  const result = streamText({
+    model: "anthropic/claude-sonnet-4.5",
+    messages,
+  })
+
+  return result.toUIMessageStreamResponse()
+}`
+
+export default function CodeBlockChat() {
+  const lines = useHighlightedCode(code, "ts")
+
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 text-sm">
+      <Message align="end">
+        <MessageContent>
+          <Bubble variant="muted">
+            <BubbleContent>응답은 어떻게 스트리밍하나요?</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+      <Message>
+        <MessageContent className="gap-3">
+          <p>스트림을 반환하는 라우트 핸들러를 만드세요.</p>
+          <CodeBlock>
+            <CodeBlockHeader>
+              <CodeBlockTitle>app/api/chat/route.ts</CodeBlockTitle>
+              <CodeBlockActions>
+                <CodeBlockCopyButton value={code} />
+              </CodeBlockActions>
+            </CodeBlockHeader>
+            <CodeBlockContent>
+              {lines.map((line, index) => (
+                <CodeBlockLine key={index}>{line}</CodeBlockLine>
+              ))}
+            </CodeBlockContent>
+          </CodeBlock>
+          <p>클라이언트에서는 useChat으로 읽습니다.</p>
+        </MessageContent>
+      </Message>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### Typeset
+
+`typeset` 컨테이너 안에서 인라인 `code` 스타일은 `pre` 안의 요소를 건너뛰므로, `CodeBlockContent`는 자체 모양을 유지합니다. `typeset`은 텍스트 요소에만 간격을 주므로, `CodeBlock`에 `mt-(--typeset-flow)`를 지정해 문단과 같은 위쪽 간격을 줍니다.
+
+<ComponentPreview name="code-block-typeset">
+
+```tsx
+"use client"
+
+import { IconFileCode } from "@tabler/icons-react"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const code = `import { streamText } from "ai"
+
+export async function POST(request: Request) {
+  const { messages } = await request.json()
+  const result = streamText({ model: "anthropic/claude-sonnet-4.5", messages })
+
+  return result.toUIMessageStreamResponse()
+}`
+
+export default function CodeBlockTypeset() {
+  const lines = useHighlightedCode(code, "ts")
+
+  return (
+    <div className="typeset w-full max-w-md">
+      <h3>응답 스트리밍하기</h3>
+      <p>
+        <code>streamText</code>를 호출하고 스트림을 클라이언트에 반환하는 라우트
+        핸들러를 만드세요.
+      </p>
+      <CodeBlock className="mt-(--typeset-flow)">
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <IconFileCode />
+            app/api/chat/route.ts
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={code} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent lineNumbers>
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+      <p>
+        클라이언트에서는 <code>useChat</code> 훅이 스트림을 읽고, 답변이
+        작성되는 동안 바로 렌더링합니다.
+      </p>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+## 구문 강조
+
+`useHighlightedCode`는 [Shiki](https://shiki.style)로 코드를 강조하고, `CodeBlockLine`에 넣을 React 노드를 줄마다 하나씩 반환합니다.
+
+<ComponentPreview name="code-block-highlighting">
+
+```tsx
+"use client"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const code = `{
+  "location": "San Francisco",
+  "temperature": 18,
+  "unit": "celsius",
+  "conditions": ["fog", "wind"]
+}`
+
+export default function CodeBlockHighlighting() {
+  const lines = useHighlightedCode(code, "json")
+
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>getWeather 출력</CodeBlockTitle>
+        </CodeBlockHeader>
+        <CodeBlockContent>
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+Shiki는 JavaScript 정규식 엔진을 쓰므로 불러올 WASM이 없습니다.
+
+### 언어
+
+각 언어는 처음 쓸 때 불러옵니다. 목록은 `lib/highlighter.tsx`에서 수정합니다. 목록에 없는 언어는 일반 텍스트로 표시됩니다.
+
+<ComponentPreview name="code-block-languages">
+
+```tsx
+"use client"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const samples = [
+  {
+    language: "css",
+    title: "app/globals.css",
+    code: `@import "tailwindcss";
+
+:root {
+  --radius: 0.625rem;
+}`,
+  },
+  {
+    language: "python",
+    title: "main.py",
+    code: `def greet(name: str) -> str:
+    return f"Hello, {name}!"`,
+  },
+  {
+    language: "text",
+    title: "notes.txt",
+    code: "목록에 없는 언어는 일반 텍스트로 표시됩니다.",
+  },
+]
+
+function Sample({ code, language }: { code: string; language: string }) {
+  const lines = useHighlightedCode(code, language)
+
+  return (
+    <CodeBlockContent>
+      {lines.map((line, index) => (
+        <CodeBlockLine key={index}>{line}</CodeBlockLine>
+      ))}
+    </CodeBlockContent>
+  )
+}
+
+export default function CodeBlockLanguages() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4">
+      {samples.map((sample) => (
+        <CodeBlock key={sample.language}>
+          <CodeBlockHeader>
+            <CodeBlockTitle>{sample.title}</CodeBlockTitle>
+          </CodeBlockHeader>
+          <Sample code={sample.code} language={sample.language} />
+        </CodeBlock>
+      ))}
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+기본 목록에는 `bash`, `css`, `diff`, `html`, `javascript`, `json`, `jsx`, `markdown`, `python`, `sql`, `tsx`, `typescript`, `yaml`이 들어 있고, `ts`, `js`, `sh`, `yml` 같은 별칭도 있습니다.
+
+### 터미널 출력
+
+언어로 `"ansi"`를 넘기면 터미널 출력의 색상을 렌더링합니다. 넘기지 않으면 이스케이프 코드가 텍스트로 보입니다.
+
+<ComponentPreview name="code-block-ansi">
+
+```tsx
+"use client"
+
+import { IconTerminal } from "@tabler/icons-react"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const output = `$ pnpm test
+\x1b[32m✓\x1b[39m src/format.test.ts \x1b[2m(4 tests)\x1b[22m
+\x1b[32m✓\x1b[39m src/parse.test.ts \x1b[2m(7 tests)\x1b[22m
+\x1b[31m✗\x1b[39m src/stream.test.ts \x1b[2m(3 tests | 1 failed)\x1b[22m
+
+\x1b[31mAssertionError: expected 'hello' to be 'hello world'\x1b[39m
+
+Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`
+
+export default function CodeBlockAnsi() {
+  const lines = useHighlightedCode(output, "ansi")
+
+  return (
+    <div className="w-full max-w-md">
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <IconTerminal />
+            터미널
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={output.replace(/\x1b\[[\d;]*m/g, "")} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap>
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+ANSI 색상은 다음 줄로 이어지지 않습니다.
+
+### 서버 렌더링
+
+`highlightCode`는 비동기 함수이고 Server Component에서 동작하므로, Shiki가 클라이언트 번들에 들어가지 않습니다.
+
+```tsx showLineNumbers
+import { highlightCode } from "@/lib/highlighter"
+
+export async function ServerCode({ code }: { code: string }) {
+  const lines = (await highlightCode(code, "tsx")) ?? code.split("\n")
+
+  return (
+    <CodeBlock>
+      <CodeBlockContent lineNumbers>
+        {lines.map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+```
+
+### 스트리밍
+
+코드가 스트리밍되는 동안 훅은 마지막 줄이 끝난 지점부터 새 줄만 토큰화합니다. 바뀌지 않은 줄은 같은 노드를 유지하므로 React가 다시 렌더링하지 않습니다.
+
+<ComponentPreview name="code-block-streaming">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { IconRotate } from "@tabler/icons-react"
+
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import { Button } from "@/components/ui/button"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
+
+const blocks: {
+  title?: string
+  language: string
+  code: string
+  lineNumbers?: boolean
+  highlight?: number[]
+  diff?: boolean
+}[] = [
+  {
+    title: "hooks/use-debounce.ts",
+    language: "ts",
+    lineNumbers: true,
+    code: `export function useDebounce<T>(value: T, delay = 300) {
+  const [debounced, setDebounced] = React.useState(value)
+
+  React.useEffect(() => {
+    const timeout = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timeout)
+  }, [value, delay])
+
+  return debounced
+}`,
+  },
+  {
+    language: "bash",
+    code: "pnpm dlx shadcn@latest add code-block",
+  },
+  {
+    title: "components/search.tsx",
+    language: "tsx",
+    lineNumbers: true,
+    diff: true,
+    code: ` export function Search() {
+   const [query, setQuery] = React.useState("")
+-  const results = useSearch(query)
++  const debounced = useDebounce(query, 300)
++  const results = useSearch(debounced)
+
+   return <SearchResults results={results} />
+ }`,
+  },
+  {
+    title: "app/api/chat/route.ts",
+    language: "ts",
+    lineNumbers: true,
+    highlight: [5, 6, 7, 8],
+    code: `import { streamText } from "ai"
+
+export async function POST(request: Request) {
+  const { messages } = await request.json()
+
+  const result = streamText({
+    model: "anthropic/claude-sonnet-4.5",
+    messages,
+  })
+
+  return result.toUIMessageStreamResponse()
+}`,
+  },
+  {
+    title: ".env.local",
+    language: "bash",
+    code: "AI_GATEWAY_API_KEY=your-api-key",
+  },
+]
+
+const offsets = blocks.map((_, index) =>
+  blocks.slice(0, index).reduce((total, block) => total + block.code.length, 0)
+)
+const total = blocks.reduce((sum, block) => sum + block.code.length, 0)
+
+function StreamingBlock({
+  block,
+  code,
+}: {
+  block: (typeof blocks)[number]
+  code: string
+}) {
+  const rows = code.split("\n")
+  const source = block.diff ? rows.map((row) => row.slice(1)).join("\n") : code
+  const lines = useHighlightedCode(source, block.language)
+
+  return (
+    <CodeBlock>
+      {block.title && (
+        <CodeBlockHeader>
+          <CodeBlockTitle>{block.title}</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton
+              value={source}
+              disabled={code.length < block.code.length}
+            />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+      )}
+      <CodeBlockContent lineNumbers={block.lineNumbers}>
+        {lines.map((line, index) => (
+          <CodeBlockLine
+            key={index}
+            variant={
+              block.diff
+                ? rows[index]?.startsWith("+")
+                  ? "added"
+                  : rows[index]?.startsWith("-")
+                    ? "removed"
+                    : "default"
+                : block.highlight?.includes(index)
+                  ? "highlighted"
+                  : "default"
+            }
+          >
+            {line}
+          </CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+
+export default function CodeBlockStreaming() {
+  const [length, setLength] = React.useState(total)
+
+  React.useEffect(() => {
+    if (length >= total) {
+      return
+    }
+
+    const timeout = setTimeout(() => setLength(length + 3), 16)
+    return () => clearTimeout(timeout)
+  }, [length])
+
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4">
+      {blocks.map(
+        (block, index) =>
+          length > offsets[index] && (
+            <StreamingBlock
+              key={block.code}
+              block={block}
+              code={block.code.slice(0, length - offsets[index])}
+            />
+          )
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={length < total}
+        onClick={() => setLength(0)}
+      >
+        <IconRotate data-icon="inline-start" />
+        다시 재생
+      </Button>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+## 접근성
+
+- `CodeBlockContent`는 `code` 요소를 담은 `pre`이고 항상 `dir="ltr"`을 지정하므로, RTL 페이지에서도 코드는 왼쪽에서 오른쪽으로 읽힙니다.
+- `CodeBlockContent`에는 `tabIndex={0}`이 있어 키보드 사용자가 포커스하고 스크롤할 수 있습니다. 탭 정지를 없애려면 `tabIndex={-1}`을 넘기세요.
+- 떠 있는 작업 버튼은 호버뿐 아니라 블록 안에 포커스가 있을 때도 나타나므로 키보드 사용자도 쓸 수 있습니다.
+- 줄 번호는 스크린 리더에서 숨겨집니다.
+- diff 줄에는 배경색뿐 아니라 `+` 또는 `−` 표시가 붙으므로, 변경 내용을 색에만 의존하지 않습니다.
+- `CodeBlockCopyButton`의 라벨은 "Copy"이고, 복사에 성공하면 polite 라이브 영역이 "Copied"를 알립니다.
+- 줄바꿈 토글에는 `aria-pressed`를 지정해 상태가 읽히게 하세요.
+- 더 보기 버튼에는 `aria-expanded`를 지정하고, `aria-controls`가 `CodeBlockContent`의 `id`를 가리키게 하세요.
+
+## API 참고
+
+### CodeBlock
+
+헤더, 콘텐츠, 푸터를 담는 표면입니다.
+
+| Prop        | 타입                         | 기본값      | 설명                                                             |
+| ----------- | ---------------------------- | ----------- | ---------------------------------------------------------------- |
+| `variant`   | `"default" \| "destructive"` | `"default"` | 블록의 톤입니다.                                                 |
+| `size`      | `"default" \| "sm"`          | `"default"` | `"sm"`은 여백이 더 좁고 코드가 `text-xs`이며, 도구 출력용입니다. |
+| `className` | `string`                     | -           | 블록에 적용할 추가 클래스입니다.                                 |
+
+### CodeBlockHeader
+
+콘텐츠 위에서 제목과 작업 버튼을 담는 행입니다.
+
+| Prop        | 타입     | 기본값 | 설명                             |
+| ----------- | -------- | ------ | -------------------------------- |
+| `className` | `string` | -      | 헤더에 적용할 추가 클래스입니다. |
+
+### CodeBlockTitle
+
+파일 이름이나 라벨이며, 아이콘을 함께 넣을 수 있습니다. 길면 잘립니다.
+
+| Prop        | 타입     | 기본값 | 설명                             |
+| ----------- | -------- | ------ | -------------------------------- |
+| `className` | `string` | -      | 제목에 적용할 추가 클래스입니다. |
+
+### CodeBlockActions
+
+헤더 끝에 버튼을 담습니다. `CodeBlock`의 직계 자식이면 떠 있는 형태가 됩니다.
+
+| Prop        | 타입     | 기본값 | 설명                                  |
+| ----------- | -------- | ------ | ------------------------------------- |
+| `className` | `string` | -      | 작업 영역에 적용할 추가 클래스입니다. |
+
+### CodeBlockCopyButton
+
+`value`를 클립보드에 복사하는 ghost 아이콘 버튼입니다. [`Button`](/docs/components/button)의 props를 받습니다.
+
+| Prop        | 타입     | 기본값 | 설명                             |
+| ----------- | -------- | ------ | -------------------------------- |
+| `value`     | `string` | -      | 필수. 복사할 텍스트입니다.       |
+| `className` | `string` | -      | 버튼에 적용할 추가 클래스입니다. |
+
+### CodeBlockContent
+
+스크롤하거나 줄바꿈하는 `pre`입니다.
+
+| Prop          | 타입              | 기본값  | 설명                                                       |
+| ------------- | ----------------- | ------- | ---------------------------------------------------------- |
+| `children`    | `React.ReactNode` | -       | 문자열 또는 `CodeBlockLine` 목록입니다.                    |
+| `wrap`        | `boolean`         | `false` | 긴 줄을 스크롤하지 않고 줄바꿈합니다.                      |
+| `lineNumbers` | `boolean`         | `false` | 각 줄에 번호를 매깁니다. 문자열 자식은 줄 단위로 나뉩니다. |
+| `startLine`   | `number`          | `1`     | `lineNumbers`를 지정했을 때 첫 줄의 번호입니다.            |
+| `tabIndex`    | `number`          | `0`     | 키보드로 스크롤할 수 있도록 콘텐츠에 포커스를 허용합니다.  |
+| `className`   | `string`          | -       | 콘텐츠에 적용할 추가 클래스입니다. 예: `max-h-72`.         |
+
+### CodeBlockLine
+
+코드 한 줄입니다.
+
+| Prop        | 타입                                                 | 기본값      | 설명                           |
+| ----------- | ---------------------------------------------------- | ----------- | ------------------------------ |
+| `variant`   | `"default" \| "added" \| "removed" \| "highlighted"` | `"default"` | 줄의 상태입니다.               |
+| `className` | `string`                                             | -           | 줄에 적용할 추가 클래스입니다. |
+
+### CodeBlockFooter
+
+콘텐츠 아래의 행입니다. 더 보기 버튼 등을 넣습니다.
+
+| Prop        | 타입     | 기본값 | 설명                             |
+| ----------- | -------- | ------ | -------------------------------- |
+| `className` | `string` | -      | 푸터에 적용할 추가 클래스입니다. |
+
+### useHighlightedCode
+
+```tsx
+const lines = useHighlightedCode(code, language)
+```
+
+줄마다 React 노드를 하나씩 반환합니다. 첫 강조가 끝나기 전과 목록에 없는 언어에서는 일반 텍스트 줄을 반환합니다.
+
+| 인자       | 타입     | 설명                                                           |
+| ---------- | -------- | -------------------------------------------------------------- |
+| `code`     | `string` | 강조할 코드입니다. 끝의 줄바꿈 하나는 무시됩니다.              |
+| `language` | `string` | `lib/highlighter.tsx`에 있는 언어나 별칭, 또는 `"ansi"`입니다. |

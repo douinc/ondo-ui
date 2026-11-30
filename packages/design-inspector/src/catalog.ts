@@ -15,6 +15,7 @@ export const ONDO_COMPONENT_NAMES = [
   "carousel",
   "chart",
   "checkbox",
+  "code-block",
   "collapsible",
   "combobox",
   "command",
@@ -71,6 +72,7 @@ export const ONDO_COMPONENT_NAMES = [
   "toggle",
   "toggle-group",
   "tooltip",
+  "trace",
 ] as const
 
 export const ONDO_COMPOSITION_NAMES = ["empty-view", "number-badge"] as const

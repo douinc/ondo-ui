@@ -132,6 +132,14 @@ export const componentsList = [
     },
   },
   {
+    name: "code-block",
+    title: "Code Block",
+    description: {
+      en: "Displays code, terminal output and diffs with an optional header, line numbers and a copy button.",
+      ko: "코드, 터미널 출력, diff를 표시합니다. 헤더, 줄 번호, 복사 버튼을 선택해서 붙일 수 있습니다.",
+    },
+  },
+  {
     name: "collapsible",
     title: "Collapsible",
     description: {
@@ -577,6 +585,14 @@ export const componentsList = [
     description: {
       en: "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
       ko: "요소가 키보드 포커스를 받거나 마우스가 그 위에 있을 때 관련 정보를 표시하는 팝업입니다.",
+    },
+  },
+  {
+    name: "trace",
+    title: "Trace",
+    description: {
+      en: "The building block for reasoning, tool calls, sources and more.",
+      ko: "추론, 도구 호출, 출처 등을 표시하는 기본 구성 요소입니다.",
     },
   },
 ] as const
