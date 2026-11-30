@@ -35,7 +35,7 @@
     "@base-ui/react": "^1.9.0",
     "@tabler/icons-react": "^3.54.0",
     "class-variance-authority": "^0.7.1",
-    "cn": "^0.2.6",
+    "cn": "^0.5.2",
     "modern-screenshot": "^4.7.0"
   },
   "peerDependencies": {
@@ -48,6 +48,6 @@
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.4.0",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   }
 }
