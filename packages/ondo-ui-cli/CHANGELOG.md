@@ -1,5 +1,15 @@
 # @dou.so/ondo-ui
 
+## 1.8.0
+
+### Minor Changes
+
+- [#75](https://github.com/douinc/ondo-ui/pull/75) [`bc50647`](https://github.com/douinc/ondo-ui/commit/bc50647b84c618af892fe8053ffeda336cba83ab) Thanks [@initred](https://github.com/initred)! - Add the Code Block and Trace components and the `use-highlighted-code` hook from shadcn/ui.
+
+### Patch Changes
+
+- [#66](https://github.com/douinc/ondo-ui/pull/66) [`e6f71eb`](https://github.com/douinc/ondo-ui/commit/e6f71eb443c7fe1539dfca3e9c71e8f34e874310) Thanks [@woody-uiux](https://github.com/woody-uiux)! - Lighten the separator between list items, widen the gap around menu separators, and fix the sidebar separator width.
+
 ## 1.7.4
 
 ### Patch Changes
