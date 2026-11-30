@@ -1,0 +1,1807 @@
+---
+title: Trace (트레이스)
+description: 추론, 도구 호출, 출처 등을 표시하는 기본 구성 요소입니다.
+---
+
+<ComponentPreview name="trace-demo">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { useChat } from "@ai-sdk/react"
+import type { UIDataTypes, UIMessage } from "ai"
+import {
+  IconAlertCircle,
+  IconArrowUpRight,
+  IconCircleCheck,
+  IconLoader2,
+  IconWorld,
+} from "@tabler/icons-react"
+
+import { createChat, getMessageText } from "@/lib/ai"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
+import { Button } from "@/components/ui/button"
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import { Message, MessageContent } from "@/components/ui/message"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+type ChatTools = {
+  runCommand: {
+    input: { command: string }
+    output: { stdout: string }
+  }
+}
+
+type ChatMessage = UIMessage<unknown, UIDataTypes, ChatTools>
+
+type Part = ChatMessage["parts"][number]
+
+const chat = createChat<unknown, UIDataTypes, ChatTools>()
+  .user("CI에서 pnpm install이 왜 실패하나요?")
+  .assistant(({ writer }) => {
+    writer.reasoning(
+      "CI는 frozen lockfile로 설치하므로 package.json과 pnpm-lock.yaml이 어긋나면 설치가 멈춘다. 마지막 커밋에서 무엇이 바뀌었는지 확인한 뒤 설치를 재현해 봐야겠다.",
+      { delayMs: 40 }
+    )
+    writer
+      .tool("runCommand", { input: { command: "pnpm --version" } })
+      .sleep(700)
+      .output({ stdout: "10.18.0" })
+    writer
+      .tool("runCommand", {
+        input: {
+          command: "git diff --stat HEAD~1 -- package.json pnpm-lock.yaml",
+        },
+      })
+      .sleep(900)
+      .output({
+        stdout:
+          " package.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
+      })
+    writer
+      .tool("runCommand", {
+        input: { command: "pnpm install --frozen-lockfile" },
+      })
+      .sleep(1200)
+      .error(
+        'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json'
+      )
+    writer.sourceUrl({
+      url: "https://pnpm.io/cli/install#--frozen-lockfile",
+      title: "pnpm install | pnpm.io",
+    })
+    writer.sourceUrl({
+      url: "https://pnpm.io/continuous-integration",
+      title: "Continuous Integration | pnpm.io",
+    })
+    writer.sleep(1000)
+    writer.text(
+      "마지막 커밋이 pnpm-lock.yaml을 갱신하지 않고 package.json의 버전만 올려서 frozen 설치가 실패합니다. 로컬에서 pnpm install을 실행하고 lockfile을 커밋하세요."
+    )
+  })
+
+const transcript = chat.get()
+const [question] = chat.get(1)
+const transport = chat.transport({ delayMs: 20 })
+
+function ThinkingRow({ text, running }: { text: string; running: boolean }) {
+  const [open, setOpen] = React.useState<boolean>()
+
+  const line = (
+    <TraceLine status={running ? "running" : undefined}>
+      <TraceIcon>
+        {running ? (
+          <IconLoader2 className="animate-spin" />
+        ) : (
+          <IconCircleCheck />
+        )}
+      </TraceIcon>
+      <TraceTitle>{running ? "생각하는 중" : "5초 동안 생각함"}</TraceTitle>
+    </TraceLine>
+  )
+
+  if (text.length === 0) {
+    return line
+  }
+
+  return (
+    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="whitespace-pre-wrap">
+        {text}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
+function ToolRow({
+  part,
+  streaming,
+  defaultOpen,
+}: {
+  part: Extract<Part, { type: "tool-runCommand" }>
+  streaming: boolean
+  defaultOpen?: boolean
+}) {
+  const command = part.input?.command
+
+  if (part.state === "output-available" || part.state === "output-error") {
+    const failed = part.state === "output-error"
+
+    return (
+      <TraceCollapsible defaultOpen={defaultOpen}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={failed ? "error" : undefined}>
+            <TraceIcon>
+              {failed ? <IconAlertCircle /> : <IconCircleCheck />}
+            </TraceIcon>
+            <TraceTitle>
+              {command} {failed ? "실행 실패" : "실행함"}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          {failed ? (
+            <CodeBlock size="sm" variant="destructive">
+              <CodeBlockContent wrap className="max-h-64">
+                {part.errorText}
+              </CodeBlockContent>
+            </CodeBlock>
+          ) : (
+            <CodeBlock size="sm">
+              <CodeBlockContent wrap className="max-h-64">
+                {part.output.stdout}
+              </CodeBlockContent>
+            </CodeBlock>
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  }
+
+  return (
+    <TraceLine status={streaming ? "running" : "error"}>
+      <TraceIcon>
+        {streaming ? (
+          <IconLoader2 className="animate-spin" />
+        ) : (
+          <IconAlertCircle />
+        )}
+      </TraceIcon>
+      <TraceTitle>
+        {command} {streaming ? "실행 중" : "실행 실패"}
+      </TraceTitle>
+    </TraceLine>
+  )
+}
+
+function SourcesRow({
+  sources,
+  running,
+}: {
+  sources: Extract<Part, { type: "source-url" }>[]
+  running: boolean
+}) {
+  return (
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={running ? "running" : undefined}>
+          <TraceIcon>
+            {running ? <IconLoader2 className="animate-spin" /> : <IconWorld />}
+          </TraceIcon>
+          <TraceTitle>
+            출처 {sources.length}개 {running ? "사용 중" : "사용함"}
+          </TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <Trace>
+          {sources.map((source) => (
+            <a
+              key={source.url}
+              href={source.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <TraceLine>
+                <TraceIcon>
+                  <IconWorld />
+                </TraceIcon>
+                <TraceTitle>
+                  {source.title ?? new URL(source.url).hostname}
+                  <span className="sr-only"> (새 탭에서 열림)</span>
+                </TraceTitle>
+                <TraceIcon>
+                  <IconArrowUpRight />
+                </TraceIcon>
+              </TraceLine>
+            </a>
+          ))}
+        </Trace>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
+export default function TraceDemo() {
+  const { messages, sendMessage, setMessages, status } = useChat({
+    messages: transcript,
+    transport,
+  })
+  const busy = status === "submitted" || status === "streaming"
+
+  return (
+    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
+      {messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <Message key={message.id} align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent>{getMessageText(message)}</BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          )
+        }
+
+        const streaming = busy && message === messages.at(-1)
+        const rows = message.parts.filter(
+          (part) => part.type === "reasoning" || part.type === "tool-runCommand"
+        )
+        const sources = message.parts.filter(
+          (part) => part.type === "source-url"
+        )
+        const text = getMessageText(message)
+
+        return (
+          <Message key={message.id}>
+            <MessageContent className="gap-4">
+              {rows.length + sources.length > 0 && (
+                <Trace>
+                  {rows.map((part, index) =>
+                    part.type === "reasoning" ? (
+                      <ThinkingRow
+                        key={index}
+                        text={part.text}
+                        running={streaming && part.state === "streaming"}
+                      />
+                    ) : part.type === "tool-runCommand" ? (
+                      <ToolRow
+                        key={part.toolCallId}
+                        part={part}
+                        streaming={streaming}
+                        defaultOpen={index === 2}
+                      />
+                    ) : null
+                  )}
+                  {sources.length > 0 && (
+                    <SourcesRow
+                      sources={sources}
+                      running={streaming && text.length === 0}
+                    />
+                  )}
+                </Trace>
+              )}
+              {text && <p>{text}</p>}
+            </MessageContent>
+          </Message>
+        )
+      })}
+      {!busy && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-auto self-start"
+          onClick={() => {
+            setMessages([])
+            sendMessage(question)
+          }}
+        >
+          다시 재생
+        </Button>
+      )}
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+`Trace`는 줄의 목록입니다. 각 줄에는 아이콘과 제목이 있고, 선택적으로 설명과 상태를 붙일 수 있습니다. 줄을 펼쳐 세부 내용을 보여 주거나, 다른 페이지로 연결하거나, 다이얼로그나 시트를 열 수 있습니다.
+
+모든 줄이 같은 모양이므로 `Trace`로 만든 추론, 도구 호출, 출처, 계획은 모두 같은 모습으로 보이고 같은 방식으로 동작합니다.
+
+도구 호출, 서브에이전트 실행, 파일 수정처럼 에이전트가 거치는 단계에는 `Trace`를 사용합니다. 에이전트의 답변에는 [Message](/docs/components/message)를, 턴 사이의 메모와 구분선에는 [Marker](/docs/components/marker)를 사용합니다.
+
+## 설치
+
+```bash
+bunx shadcn@latest add @ondo-ui/trace
+```
+
+## 사용법
+
+단계 하나는 `TraceLine`으로 표시합니다.
+
+```tsx showLineNumbers
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+```
+
+```tsx showLineNumbers
+<Trace>
+  <TraceLine>
+    <TraceIcon>
+      <IconSearch />
+    </TraceIcon>
+    <TraceTitle>minimumReleaseAge 검색함</TraceTitle>
+  </TraceLine>
+</Trace>
+```
+
+줄을 펼쳤을 때 세부 내용을 보여 주려면 `TraceCollapsible`로 감쌉니다.
+
+```tsx showLineNumbers
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+```
+
+```tsx showLineNumbers
+<Trace>
+  <TraceCollapsible>
+    <TraceCollapsibleTrigger>
+      <TraceLine>
+        <TraceIcon>
+          <IconTerminal />
+        </TraceIcon>
+        <TraceTitle>node --version 실행함</TraceTitle>
+      </TraceLine>
+    </TraceCollapsibleTrigger>
+    <TraceCollapsibleContent>v24.18.0</TraceCollapsibleContent>
+  </TraceCollapsible>
+</Trace>
+```
+
+## Composition
+
+트레이스 줄은 다음과 같이 구성합니다.
+
+```text
+Trace
+└── TraceLine
+    ├── TraceIcon
+    ├── TraceTitle
+    ├── TraceDescription
+    └── TraceIcon
+```
+
+줄을 펼쳤을 때 세부 내용을 보여 주려면 `TraceCollapsible`로 감쌉니다.
+
+```text
+Trace
+└── TraceCollapsible
+    ├── TraceCollapsibleTrigger
+    │   └── TraceLine
+    └── TraceCollapsibleContent
+```
+
+줄은 언제나 `TraceLine`입니다. 줄이 어떤 동작을 하게 하려면 그 동작의 트리거로 감쌉니다.
+
+## 예시
+
+### 트레이스 줄
+
+보여 줄 세부 내용이 없는 단계는 `TraceLine`만 사용합니다. 일반 텍스트로 읽힙니다.
+
+<ComponentPreview name="trace-static">
+
+```tsx
+import { IconGitBranch } from "@tabler/icons-react"
+
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+
+export default function TraceStatic() {
+  return (
+    <Trace className="max-w-sm">
+      <TraceLine>
+        <TraceIcon>
+          <IconGitBranch />
+        </TraceIcon>
+        <TraceTitle>fix/frozen-lockfile 브랜치 생성함</TraceTitle>
+      </TraceLine>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 상태
+
+단계가 실행 중이거나, 실패했거나, 아직 시작하지 않았다면 `TraceLine`에 `status`를 설정합니다.
+
+<ComponentPreview name="trace-status">
+
+```tsx
+import {
+  IconAlertCircle,
+  IconCircle,
+  IconCircleCheck,
+  IconLoader2,
+} from "@tabler/icons-react"
+
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+
+export default function TraceStatus() {
+  return (
+    <Trace className="max-w-sm">
+      <TraceLine>
+        <TraceIcon>
+          <IconCircleCheck />
+        </TraceIcon>
+        <TraceTitle>pnpm install 실행함</TraceTitle>
+      </TraceLine>
+      <TraceLine status="error">
+        <TraceIcon>
+          <IconAlertCircle />
+        </TraceIcon>
+        <TraceTitle>pnpm lint 실행 실패</TraceTitle>
+      </TraceLine>
+      <TraceLine status="running">
+        <TraceIcon>
+          <IconLoader2 className="animate-spin" />
+        </TraceIcon>
+        <TraceTitle>pnpm build 실행 중</TraceTitle>
+      </TraceLine>
+      <TraceLine status="pending">
+        <TraceIcon>
+          <IconCircle />
+        </TraceIcon>
+        <TraceTitle>pnpm test 실행</TraceTitle>
+      </TraceLine>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+| 상태        | 용도                                                                   |
+| ----------- | ---------------------------------------------------------------------- |
+| 없음        | 끝난 작업: "pnpm install 실행함".                                      |
+| `"error"`   | 실패한 작업. 제목에도 실패했다고 적습니다: "pnpm lint 실행 실패".      |
+| `"running"` | 진행 중인 작업. 제목을 진행형으로 적습니다: "pnpm build 실행 중".      |
+| `"pending"` | 계획의 한 단계처럼 아직 시작하지 않은 작업: "pnpm test 실행".          |
+
+### 설명
+
+diff 통계, 소요 시간, 개수 같은 보조 텍스트는 `TraceTitle` 뒤의 `TraceDescription`에 넣습니다. 설명은 말줄임되지 않습니다.
+
+<ComponentPreview name="trace-description">
+
+```tsx
+import { IconFilePencil, IconSearch, IconTerminal } from "@tabler/icons-react"
+
+import {
+  Trace,
+  TraceDescription as TraceDescriptionComponent,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+export default function TraceDescription() {
+  return (
+    <Trace className="max-w-sm">
+      <TraceLine>
+        <TraceIcon>
+          <IconFilePencil />
+        </TraceIcon>
+        <TraceTitle>
+          components/settings/notification-preferences-form.tsx 수정함
+        </TraceTitle>
+        <TraceDescriptionComponent className="font-mono">
+          +48 −12
+        </TraceDescriptionComponent>
+      </TraceLine>
+      <TraceLine>
+        <TraceIcon>
+          <IconTerminal />
+        </TraceIcon>
+        <TraceTitle>pnpm test 실행함</TraceTitle>
+        <TraceDescriptionComponent>14초</TraceDescriptionComponent>
+      </TraceLine>
+      <TraceLine>
+        <TraceIcon>
+          <IconSearch />
+        </TraceIcon>
+        <TraceTitle>useChat 검색함</TraceTitle>
+        <TraceDescriptionComponent>결과 8개</TraceDescriptionComponent>
+      </TraceLine>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 접기
+
+줄을 펼쳤을 때 세부 내용을 보여 주려면 `TraceCollapsible`로 감쌉니다. `TraceLine`은 `TraceCollapsibleTrigger` 안에, 세부 내용은 `TraceCollapsibleContent` 안에 넣습니다. 명령 출력은 `size="sm"`인 [Code Block](/docs/components/code-block)을 넣으면 잘 맞습니다.
+
+<ComponentPreview name="trace-collapsible">
+
+```tsx
+import { IconTerminal } from "@tabler/icons-react"
+
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import {
+  TraceCollapsible as TraceCollapsibleComponent,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+export default function TraceCollapsible() {
+  return (
+    <div className="w-full max-w-sm">
+      <TraceCollapsibleComponent>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconTerminal />
+            </TraceIcon>
+            <TraceTitle>node --version 실행함</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {"$ node --version\nv24.18.0"}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsibleComponent>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 열림 상태
+
+줄은 닫힌 상태로 시작합니다. 열린 상태로 시작하려면 `TraceCollapsible`에 `defaultOpen`을 쓰고, 직접 제어하려면 `open`과 `onOpenChange`를 함께 씁니다.
+
+<ComponentPreview name="trace-open">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { IconTerminal } from "@tabler/icons-react"
+
+import { Button } from "@/components/ui/button"
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+export default function TraceOpen() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <div className="flex w-full max-w-sm flex-col items-start gap-4">
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconTerminal />
+            </TraceIcon>
+            <TraceTitle>node --version 실행함</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {"$ node --version\nv24.18.0"}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconTerminal />
+            </TraceIcon>
+            <TraceTitle>pnpm --version 실행함</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {"$ pnpm --version\n10.33.4"}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+      <Button variant="outline" size="sm" onClick={() => setOpen(!open)}>
+        pnpm 출력 {open ? "숨기기" : "보기"}
+      </Button>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+스트리밍하는 동안에는 줄을 열어 두고, 읽는 사람이 클릭하면 그 선택을 따르게 하려면 `open ?? running`을 넘깁니다.
+
+```tsx showLineNumbers
+const [open, setOpen] = React.useState<boolean>()
+
+<TraceCollapsible
+  open={open ?? running}
+  onOpenChange={setOpen}
+>
+  <TraceCollapsibleTrigger>
+    <TraceLine status={running ? "running" : undefined}>…</TraceLine>
+  </TraceCollapsibleTrigger>
+  <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
+</TraceCollapsible>
+```
+
+### 링크
+
+`TraceLine`을 앵커로 감쌉니다. 새 탭에서 열리는 링크라면 오른쪽 위 화살표 아이콘과 sr-only "(새 탭에서 열림)"을 붙입니다.
+
+<ComponentPreview name="trace-link">
+
+```tsx
+import {
+  IconArrowUpRight,
+  IconChevronRight,
+  IconFileText,
+  IconWorld,
+} from "@tabler/icons-react"
+
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+
+export default function TraceLink() {
+  return (
+    <Trace className="max-w-sm">
+      <a href="#link">
+        <TraceLine>
+          <TraceIcon>
+            <IconFileText />
+          </TraceIcon>
+          <TraceTitle>apps/v4/lib/docs.ts 읽음</TraceTitle>
+          <TraceIcon>
+            <IconChevronRight />
+          </TraceIcon>
+        </TraceLine>
+      </a>
+      <a
+        href="https://docs.astro.build/en/install-and-setup/"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <TraceLine>
+          <TraceIcon>
+            <IconWorld />
+          </TraceIcon>
+          <TraceTitle>
+            Install Astro | docs.astro.build
+            <span className="sr-only"> (새 탭에서 열림)</span>
+          </TraceTitle>
+          <TraceIcon>
+            <IconArrowUpRight />
+          </TraceIcon>
+        </TraceLine>
+      </a>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 다이얼로그
+
+`TraceLine`을 다이얼로그 트리거로 감쌉니다. 열림 상태, Escape 처리, 포커스 복귀는 [Dialog](/docs/components/dialog)가 맡습니다.
+
+<ComponentPreview name="trace-dialog">
+
+```tsx
+import {
+  IconArrowUpRight,
+  IconChevronRight,
+  IconWorld,
+} from "@tabler/icons-react"
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+
+const results = [
+  {
+    title: "Caching build outputs",
+    url: "https://nextjs.org/docs/app/guides/caching",
+  },
+  {
+    title: "Image optimization reference",
+    url: "https://nextjs.org/docs/app/api-reference/components/image",
+  },
+  {
+    title: "Deploy hooks and cache keys",
+    url: "https://vercel.com/docs/deploy-hooks",
+  },
+]
+
+export default function TraceDialog() {
+  return (
+    <Trace className="max-w-sm">
+      <Dialog>
+        <DialogTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconWorld />
+            </TraceIcon>
+            <TraceTitle>웹에서 캐시 키 검색함</TraceTitle>
+            <TraceIcon>
+              <IconChevronRight />
+            </TraceIcon>
+          </TraceLine>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>웹에서 캐시 키 검색함</DialogTitle>
+            <DialogDescription>
+              응답에 결과 3개를 사용했습니다.
+            </DialogDescription>
+          </DialogHeader>
+          <Trace>
+            {results.map((result) => (
+              <a
+                key={result.url}
+                href={result.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <TraceLine>
+                  <TraceIcon>
+                    <IconWorld />
+                  </TraceIcon>
+                  <TraceTitle>
+                    {result.title}
+                    <span className="sr-only"> (새 탭에서 열림)</span>
+                  </TraceTitle>
+                  <TraceIcon>
+                    <IconArrowUpRight />
+                  </TraceIcon>
+                </TraceLine>
+              </a>
+            ))}
+          </Trace>
+        </DialogContent>
+      </Dialog>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 시트
+
+다이얼로그와 같은 구조에 [Sheet](/docs/components/sheet)를 씁니다. Drawer와 Popover도 같은 방식으로 동작합니다.
+
+<ComponentPreview name="trace-sheet">
+
+```tsx
+import { IconChevronRight, IconFolderSearch } from "@tabler/icons-react"
+
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+
+export default function TraceSheet() {
+  return (
+    <Trace className="max-w-sm">
+      <Sheet>
+        <SheetTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconFolderSearch />
+            </TraceIcon>
+            <TraceTitle>파일 4개 탐색함</TraceTitle>
+            <TraceIcon>
+              <IconChevronRight />
+            </TraceIcon>
+          </TraceLine>
+        </SheetTrigger>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>파일 4개 탐색함</SheetTitle>
+            <SheetDescription>
+              응답을 준비하며 읽은 파일입니다.
+            </SheetDescription>
+          </SheetHeader>
+          <ul className="flex flex-col gap-2 px-4 font-mono text-xs">
+            <li>apps/v4/lib/docs.ts</li>
+            <li>apps/v4/lib/components.ts</li>
+            <li>apps/v4/next.config.mjs</li>
+            <li>apps/v4/package.json</li>
+          </ul>
+        </SheetContent>
+      </Sheet>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 그룹
+
+나란히 놓이는 줄들은 `Trace` 하나에 넣습니다. `Trace`는 `TraceLine`을 감싼 트리거나 링크의 스타일도 함께 맞춥니다.
+
+<ComponentPreview name="trace-group">
+
+```tsx
+import { IconFileText, IconSearch, IconTerminal } from "@tabler/icons-react"
+
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
+
+export default function TraceGroup() {
+  return (
+    <Trace className="max-w-sm">
+      <TraceLine>
+        <TraceIcon>
+          <IconSearch />
+        </TraceIcon>
+        <TraceTitle>minimumReleaseAge 검색함</TraceTitle>
+      </TraceLine>
+      <TraceLine>
+        <TraceIcon>
+          <IconFileText />
+        </TraceIcon>
+        <TraceTitle>pnpm-workspace.yaml 읽음</TraceTitle>
+      </TraceLine>
+      <TraceLine>
+        <TraceIcon>
+          <IconTerminal />
+        </TraceIcon>
+        <TraceTitle>pnpm install 실행함</TraceTitle>
+      </TraceLine>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 출처
+
+세부 내용이 링크 줄로 이루어진 `Trace`인 접히는 줄입니다.
+
+<ComponentPreview name="trace-sources">
+
+```tsx
+import { IconArrowUpRight, IconWorld } from "@tabler/icons-react"
+
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+const sources = [
+  {
+    title: "Install Astro | docs.astro.build",
+    href: "https://docs.astro.build/en/install-and-setup/",
+  },
+  {
+    title: "create-astro | npmjs.com",
+    href: "https://www.npmjs.com/package/create-astro",
+  },
+  {
+    title: "Settings: minimumReleaseAge | pnpm.io",
+    href: "https://pnpm.io/settings#minimumreleaseage",
+  },
+]
+
+export default function TraceSources() {
+  return (
+    <div className="w-full max-w-sm">
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconWorld />
+            </TraceIcon>
+            <TraceTitle>출처 {sources.length}개 사용함</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {sources.map((source) => (
+              <a
+                key={source.href}
+                href={source.href}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <TraceLine>
+                  <TraceIcon>
+                    <IconWorld />
+                  </TraceIcon>
+                  <TraceTitle>
+                    {source.title}
+                    <span className="sr-only"> (새 탭에서 열림)</span>
+                  </TraceTitle>
+                  <TraceIcon>
+                    <IconArrowUpRight />
+                  </TraceIcon>
+                </TraceLine>
+              </a>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 사고 과정
+
+사고 과정은 단계 줄을 안에 품은 접히는 줄입니다. 부모 줄의 상태와 제목은 자식 줄에 맞춰 정합니다. 부모가 닫혀 있어도 안쪽 줄의 열림 상태가 유지되도록 `TraceCollapsibleContent`에 `keepMounted`를 추가합니다.
+
+<ComponentPreview name="trace-steps">
+
+```tsx
+import { IconChevronRight, IconFileText, IconSearch } from "@tabler/icons-react"
+
+import { Badge } from "@/components/ui/badge"
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+export default function TraceSteps() {
+  return (
+    <div className="w-full max-w-sm">
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status="running">
+            <TraceTitle>느린 배포 원인을 살펴보는 중</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent keepMounted>
+          <Trace>
+            <TraceCollapsible>
+              <TraceCollapsibleTrigger>
+                <TraceLine>
+                  <TraceIcon>
+                    <IconSearch />
+                  </TraceIcon>
+                  <TraceTitle>checkout 빌드 로그 검색함</TraceTitle>
+                </TraceLine>
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent className="flex flex-wrap gap-1.5">
+                <Badge variant="secondary">vercel.com</Badge>
+                <Badge variant="secondary">github.com</Badge>
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+            <a href="#steps">
+              <TraceLine>
+                <TraceIcon>
+                  <IconFileText />
+                </TraceIcon>
+                <TraceTitle>최근 배포 12건 읽음</TraceTitle>
+                <TraceIcon>
+                  <IconChevronRight />
+                </TraceIcon>
+              </TraceLine>
+            </a>
+            <TraceCollapsible>
+              <TraceCollapsibleTrigger>
+                <TraceLine status="running">
+                  <TraceIcon>
+                    <IconSearch />
+                  </TraceIcon>
+                  <TraceTitle>캐시 키 검색 중</TraceTitle>
+                </TraceLine>
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent>
+                <CodeBlock size="sm">
+                  <CodeBlockContent wrap className="max-h-64">
+                    캐시 키 이미지 최적화
+                  </CodeBlockContent>
+                </CodeBlock>
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 커밋
+
+커밋은 바뀐 파일마다 줄이 하나씩 있는 접히는 줄입니다. 제목에는 추가, 수정, 삭제 중 무엇을 했는지 적고, 줄 수는 설명에 넣습니다. 파일마다 [시트](#시트)에서 diff를 엽니다.
+
+<ComponentPreview name="trace-commit">
+
+```tsx
+import {
+  IconChevronRight,
+  IconFilePencil,
+  IconFilePlus,
+  IconGitCommit,
+} from "@tabler/icons-react"
+
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+} from "@/components/ui/code-block"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+const files = [
+  {
+    path: "app/login/page.tsx",
+    added: false,
+    additions: 2,
+    deletions: 2,
+    diff: `@@ -14,7 +14,7 @@ export default async function LoginPage({
+   searchParams,
+ }) {
+   const { next } = await searchParams
+-  const redirectTo =
+-    next && next.startsWith("/") ? next : "/"
++  const redirectTo = safeRedirect(next)
++
+   return <LoginForm redirectTo={redirectTo} />
+ }`,
+  },
+  {
+    path: "lib/auth/redirect.ts",
+    added: true,
+    additions: 7,
+    deletions: 0,
+    diff: `@@ -0,0 +1,7 @@
++export function safeRedirect(next: string | undefined) {
++  if (!next || !next.startsWith("/") || next.startsWith("//")) {
++    return "/"
++  }
++
++  return next
++}`,
+  },
+]
+
+function DiffLines({ diff }: { diff: string }) {
+  return diff.split("\n").map((line, index) => {
+    if (line.startsWith("@@")) {
+      return (
+        <CodeBlockLine key={index} className="text-muted-foreground">
+          {line}
+        </CodeBlockLine>
+      )
+    }
+
+    return (
+      <CodeBlockLine
+        key={index}
+        variant={
+          line.startsWith("+")
+            ? "added"
+            : line.startsWith("-")
+              ? "removed"
+              : "default"
+        }
+      >
+        {line.slice(1)}
+      </CodeBlockLine>
+    )
+  })
+}
+
+export default function TraceCommit() {
+  return (
+    <Trace className="max-w-sm">
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <IconGitCommit />
+            </TraceIcon>
+            <TraceTitle>a1b2c3 커밋함: 로그인 리디렉션 수정</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {files.map((file) => (
+              <Sheet key={file.path}>
+                <SheetTrigger>
+                  <TraceLine>
+                    <TraceIcon>
+                      {file.added ? <IconFilePlus /> : <IconFilePencil />}
+                    </TraceIcon>
+                    <TraceTitle>
+                      {file.path} {file.added ? "추가함" : "수정함"}
+                    </TraceTitle>
+                    <TraceDescription className="font-mono">
+                      +{file.additions} −{file.deletions}
+                    </TraceDescription>
+                    <TraceIcon>
+                      <IconChevronRight />
+                    </TraceIcon>
+                  </TraceLine>
+                </SheetTrigger>
+                <SheetContent>
+                  <SheetHeader>
+                    <SheetTitle className="font-mono">{file.path}</SheetTitle>
+                    <SheetDescription>
+                      추가 {file.additions}줄, 삭제 {file.deletions}줄
+                    </SheetDescription>
+                  </SheetHeader>
+                  <CodeBlock className="mx-4 mb-4 w-auto">
+                    <CodeBlockContent>
+                      <DiffLines diff={file.diff} />
+                    </CodeBlockContent>
+                  </CodeBlock>
+                </SheetContent>
+              </Sheet>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 한 턴 전체
+
+턴, 요약, 줄의 세 단계로 이루어집니다. 단계 사이의 텍스트는 두 `Trace` 목록 사이에 둡니다.
+
+<ComponentPreview name="trace-turn">
+
+```tsx
+import {
+  IconBrain,
+  IconChevronRight,
+  IconFileText,
+  IconTerminal,
+} from "@tabler/icons-react"
+
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+export default function TraceTurn() {
+  return (
+    <div className="w-full max-w-sm">
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status="error">
+            <TraceTitle>2분 4초 동안 작업함, 명령 1개 실패</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent keepMounted className="flex flex-col gap-2">
+          <Trace>
+            <TraceCollapsible>
+              <TraceCollapsibleTrigger>
+                <TraceLine>
+                  <TraceIcon>
+                    <IconBrain />
+                  </TraceIcon>
+                  <TraceTitle>생각함</TraceTitle>
+                  <TraceDescription>12초</TraceDescription>
+                </TraceLine>
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent className="whitespace-pre-wrap">
+                무언가를 만들기 전에 어떤 패키지 매니저가 설치되어 있는지
+                확인해야겠다.
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+            <TraceCollapsible defaultOpen>
+              <TraceCollapsibleTrigger>
+                <TraceLine status="error">
+                  <TraceIcon>
+                    <IconTerminal />
+                  </TraceIcon>
+                  <TraceTitle>명령 2개 실행함, 1개 실패</TraceTitle>
+                </TraceLine>
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent keepMounted>
+                <Trace>
+                  <TraceLine>
+                    <TraceIcon>
+                      <IconTerminal />
+                    </TraceIcon>
+                    <TraceTitle>node --version 실행함</TraceTitle>
+                  </TraceLine>
+                  <TraceCollapsible>
+                    <TraceCollapsibleTrigger>
+                      <TraceLine status="error">
+                        <TraceIcon>
+                          <IconTerminal />
+                        </TraceIcon>
+                        <TraceTitle>pnpm --version 실행 실패</TraceTitle>
+                      </TraceLine>
+                    </TraceCollapsibleTrigger>
+                    <TraceCollapsibleContent>
+                      <CodeBlock size="sm" variant="destructive">
+                        <CodeBlockContent wrap className="max-h-64">
+                          command not found: pnpm
+                        </CodeBlockContent>
+                      </CodeBlock>
+                    </TraceCollapsibleContent>
+                  </TraceCollapsible>
+                </Trace>
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+          </Trace>
+          <p>Node는 설치되어 있고 pnpm은 없습니다. 문서 설정을 읽습니다.</p>
+          <Trace>
+            <a href="#turn">
+              <TraceLine>
+                <TraceIcon>
+                  <IconFileText />
+                </TraceIcon>
+                <TraceTitle>apps/v4/lib/docs.ts 읽음</TraceTitle>
+                <TraceIcon>
+                  <IconChevronRight />
+                </TraceIcon>
+              </TraceLine>
+            </a>
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 추론
+
+AI SDK의 `reasoning` 파트를 렌더링합니다. 첫 텍스트가 도착하기 전까지는 `TraceLine`이고, 이후에는 스트리밍하는 동안 열려 있는 접히는 줄이 됩니다. [열림 상태](#열림-상태)를 참고하세요.
+
+<ComponentPreview name="trace-thinking">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { useChat } from "@ai-sdk/react"
+import type { UIMessage } from "ai"
+import { IconBrain } from "@tabler/icons-react"
+
+import { createChat, getMessageText } from "@/lib/ai"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
+import { Button } from "@/components/ui/button"
+import { Message, MessageContent } from "@/components/ui/message"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+const chat = createChat()
+  .user("checkout 배포가 왜 이렇게 느린가요?")
+  .assistant(({ writer }) => {
+    writer.reasoning(
+      "빌드 로그를 보면 설치와 컴파일은 1분 안에 끝난다. 이미지 최적화는 거의 4분이 걸리고, 캐시 키에 커밋 해시가 들어 있어서 배포할 때마다 다시 실행된다.",
+      { delayMs: 60 }
+    )
+    writer.sleep(400)
+    writer.text(
+      "병목은 이미지 최적화입니다. 캐시 키를 커밋 해시 대신 lockfile과 이미지 디렉터리로 잡으세요."
+    )
+  })
+
+const initialMessages = chat.get(0)
+const transport = chat.transport({ delayMs: 20 })
+
+function ThinkingTrace({ text, running }: { text: string; running: boolean }) {
+  const [open, setOpen] = React.useState<boolean>()
+
+  const line = (
+    <TraceLine status={running ? "running" : undefined}>
+      <TraceIcon>
+        <IconBrain />
+      </TraceIcon>
+      <TraceTitle>{running ? "생각하는 중" : "생각함"}</TraceTitle>
+    </TraceLine>
+  )
+
+  if (text.length === 0) {
+    return line
+  }
+
+  return (
+    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="whitespace-pre-wrap">
+        {text}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
+function groupParts(parts: UIMessage["parts"]) {
+  const runs: { trace: boolean; parts: UIMessage["parts"] }[] = []
+
+  for (const part of parts) {
+    const trace = part.type === "reasoning"
+
+    if (!trace && part.type !== "text") {
+      continue
+    }
+
+    const last = runs.at(-1)
+
+    if (last?.trace === trace) {
+      last.parts.push(part)
+    } else {
+      runs.push({ trace, parts: [part] })
+    }
+  }
+
+  return runs
+}
+
+export default function TraceThinking() {
+  const { messages, sendMessage, setMessages, status } = useChat({
+    messages: initialMessages,
+    transport,
+  })
+  const nextMessage = chat.next(messages)
+  const busy = status === "submitted" || status === "streaming"
+
+  return (
+    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
+      {messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <Message key={message.id} align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent>{getMessageText(message)}</BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          )
+        }
+
+        const live = status === "streaming" && message === messages.at(-1)
+
+        return (
+          <Message key={message.id}>
+            <MessageContent className="gap-4">
+              {groupParts(message.parts).map((run, runIndex) =>
+                run.trace ? (
+                  <Trace key={runIndex}>
+                    {run.parts.map((part, index) =>
+                      part.type === "reasoning" ? (
+                        <ThinkingTrace
+                          key={index}
+                          text={part.text}
+                          running={live && part.state === "streaming"}
+                        />
+                      ) : null
+                    )}
+                  </Trace>
+                ) : (
+                  run.parts.map((part, index) =>
+                    part.type === "text" ? (
+                      <p key={`${runIndex}-${index}`}>{part.text}</p>
+                    ) : null
+                  )
+                )
+              )}
+            </MessageContent>
+          </Message>
+        )
+      })}
+      {!busy && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-auto self-start"
+          onClick={() =>
+            nextMessage
+              ? sendMessage(nextMessage)
+              : setMessages(initialMessages)
+          }
+        >
+          {nextMessage ? "메시지 보내기" : "초기화"}
+        </Button>
+      )}
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+### 도구 호출
+
+AI SDK의 도구 파트를 렌더링합니다. 각 파트의 `state`를 줄에 대응시킵니다. `output-available`은 완료, `output-error`는 `"error"`이고, 아직 출력을 기다리는 파트는 메시지가 스트리밍되는 동안 `"running"`입니다.
+
+<ComponentPreview name="trace-tool-calls">
+
+```tsx
+"use client"
+
+import * as React from "react"
+import { useChat } from "@ai-sdk/react"
+import type { DynamicToolUIPart, UIMessage } from "ai"
+import { IconTerminal } from "@tabler/icons-react"
+
+import { createChat, getMessageText } from "@/lib/ai"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
+import { Button } from "@/components/ui/button"
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import { Message, MessageContent } from "@/components/ui/message"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+
+const chat = createChat()
+  .user("어떤 패키지 매니저가 설치되어 있나요?")
+  .assistant(({ writer }) => {
+    writer
+      .tool("runCommand", {
+        dynamic: true,
+        input: { command: "node --version" },
+      })
+      .sleep(900)
+      .output({ stdout: "v24.18.0" })
+    writer
+      .tool("runCommand", {
+        dynamic: true,
+        input: { command: "npm --version" },
+      })
+      .sleep(900)
+      .output({ stdout: "11.6.2" })
+    writer
+      .tool("runCommand", {
+        dynamic: true,
+        input: { command: "pnpm --version" },
+      })
+      .sleep(900)
+      .error("command not found: pnpm")
+    writer.text("Node 24와 npm 11이 설치되어 있습니다. pnpm은 없습니다.")
+  })
+
+const initialMessages = chat.get(0)
+const transport = chat.transport({ delayMs: 20 })
+
+function ToolTrace({ part, live }: { part: DynamicToolUIPart; live: boolean }) {
+  const command = (part.input as { command?: string } | undefined)?.command
+
+  if (part.state === "output-available" || part.state === "output-error") {
+    const failed = part.state === "output-error"
+
+    return (
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={failed ? "error" : undefined}>
+            <TraceIcon>
+              <IconTerminal />
+            </TraceIcon>
+            <TraceTitle>
+              {command} {failed ? "실행 실패" : "실행함"}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {failed
+                ? part.errorText
+                : (part.output as { stdout: string }).stdout}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  }
+
+  if (part.state === "output-denied") {
+    return (
+      <TraceLine>
+        <TraceIcon>
+          <IconTerminal />
+        </TraceIcon>
+        <TraceTitle>{command} 거부됨</TraceTitle>
+      </TraceLine>
+    )
+  }
+
+  return (
+    <TraceLine status={live ? "running" : "error"}>
+      <TraceIcon>
+        <IconTerminal />
+      </TraceIcon>
+      <TraceTitle>
+        {command} {live ? "실행 중" : "실행 실패"}
+      </TraceTitle>
+    </TraceLine>
+  )
+}
+
+function groupParts(parts: UIMessage["parts"]) {
+  const runs: { trace: boolean; parts: UIMessage["parts"] }[] = []
+
+  for (const part of parts) {
+    const trace = part.type === "dynamic-tool"
+
+    if (!trace && part.type !== "text") {
+      continue
+    }
+
+    const last = runs.at(-1)
+
+    if (last?.trace === trace) {
+      last.parts.push(part)
+    } else {
+      runs.push({ trace, parts: [part] })
+    }
+  }
+
+  return runs
+}
+
+export default function TraceToolCalls() {
+  const { messages, sendMessage, setMessages, status } = useChat({
+    messages: initialMessages,
+    transport,
+  })
+  const nextMessage = chat.next(messages)
+  const busy = status === "submitted" || status === "streaming"
+
+  return (
+    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
+      {messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <Message key={message.id} align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent>{getMessageText(message)}</BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          )
+        }
+
+        const live = status === "streaming" && message === messages.at(-1)
+
+        return (
+          <Message key={message.id}>
+            <MessageContent className="gap-4">
+              {groupParts(message.parts).map((run, runIndex) =>
+                run.trace ? (
+                  <Trace key={runIndex}>
+                    {run.parts.map((part) =>
+                      part.type === "dynamic-tool" ? (
+                        <ToolTrace
+                          key={part.toolCallId}
+                          part={part}
+                          live={live}
+                        />
+                      ) : null
+                    )}
+                  </Trace>
+                ) : (
+                  run.parts.map((part, index) =>
+                    part.type === "text" ? (
+                      <p key={`${runIndex}-${index}`}>{part.text}</p>
+                    ) : null
+                  )
+                )
+              )}
+            </MessageContent>
+          </Message>
+        )
+      })}
+      {!busy && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-auto self-start"
+          onClick={() =>
+            nextMessage
+              ? sendMessage(nextMessage)
+              : setMessages(initialMessages)
+          }
+        >
+          {nextMessage ? "메시지 보내기" : "초기화"}
+        </Button>
+      )}
+    </div>
+  )
+}
+```
+
+</ComponentPreview>
+
+## 접근성
+
+`Trace`는 자체 역할(role)을 추가하지 않습니다. 각 줄의 의미는 그 줄을 감싼 요소에서 나옵니다.
+
+- 단독으로 쓴 `TraceLine`은 `span`입니다. 텍스트로 읽히며 탭 정지 지점이 아닙니다.
+- `TraceCollapsibleTrigger`로 감싸면 `aria-expanded`가 있는 버튼이 됩니다. 링크나 다이얼로그, 시트의 트리거로 감싸면 그 요소의 키보드 및 포커스 동작을 따릅니다.
+- `TraceIcon`은 보조 기술에서 숨겨지므로 `TraceTitle`이 접근 가능한 이름이 됩니다. "trace.tsx"처럼 이름만 쓰지 말고 "trace.tsx 수정함"처럼 무슨 일이 있었는지 문장으로 적습니다.
+- 링크가 새 탭에서 열리면 제목에 `sr-only`로 "(새 탭에서 열림)"을 추가합니다.
+- 상태는 색과 움직임으로 표시되므로 제목에도 적습니다. 실행 중에는 "pnpm build 실행 중", 실패하면 "pnpm build 실행 실패"라고 씁니다.
+- 실행 중인 제목의 shimmer는 사용자가 동작 줄이기를 선호하면 멈춥니다. 제목은 여전히 무슨 일이 일어나는지 알려 줍니다.
+- `TraceCollapsibleContent`는 텍스트를 흐리게 표시합니다. 배경이 흐린 블록을 안에 넣는다면 대비가 유지되도록 그 블록에 `text-foreground`를 줍니다. `CodeBlock`은 자체 텍스트 색을 지정합니다.
+
+## API 참고
+
+### Trace
+
+줄의 목록입니다. `TraceLine`을 감싼 트리거나 링크의 스타일도 함께 지정합니다.
+
+| Prop        | 타입     | 기본값 | 설명                          |
+| ----------- | -------- | ------ | ----------------------------- |
+| `className` | `string` | -      | 목록에 적용할 추가 클래스입니다. |
+
+### TraceLine
+
+아이콘과 제목으로 이루어진 줄 하나입니다. `span`이므로 버튼도 탭 정지 지점도 아닙니다. 줄이 어떤 동작을 하게 하려면 트리거나 링크로 감쌉니다.
+
+| Prop        | 타입                                | 기본값 | 설명                              |
+| ----------- | ----------------------------------- | ------ | --------------------------------- |
+| `status`    | `"running" \| "error" \| "pending"` | -      | 줄이 나타내는 작업의 상태입니다.  |
+| `className` | `string`                            | -      | 줄에 적용할 추가 클래스입니다.    |
+
+### TraceIcon
+
+보조 기술에서 숨겨지는 장식용 아이콘 슬롯입니다. 제목 앞에 있으면 동작을 나타내고, 제목 뒤에 있으면 표시기 역할을 합니다.
+
+| Prop        | 타입     | 기본값 | 설명                                  |
+| ----------- | -------- | ------ | ------------------------------------- |
+| `className` | `string` | -      | 아이콘 슬롯에 적용할 추가 클래스입니다. |
+
+### TraceTitle
+
+한 줄로 된 한 문장입니다. 길면 말줄임되고, 줄이 실행 중일 때 shimmer 효과가 적용됩니다.
+
+| Prop        | 타입     | 기본값 | 설명                            |
+| ----------- | -------- | ------ | ------------------------------- |
+| `className` | `string` | -      | 제목에 적용할 추가 클래스입니다. |
+
+### TraceDescription
+
+개수나 소요 시간처럼 제목 뒤에 오는 보조 텍스트입니다. 말줄임되지 않습니다.
+
+| Prop        | 타입     | 기본값 | 설명                            |
+| ----------- | -------- | ------ | ------------------------------- |
+| `className` | `string` | -      | 설명에 적용할 추가 클래스입니다. |
+
+### TraceCollapsible
+
+펼칠 수 있는 줄입니다. [`Collapsible`](/docs/components/collapsible)의 props를 받습니다.
+
+| Prop           | 타입                      | 기본값  | 설명                                              |
+| -------------- | ------------------------- | ------- | ------------------------------------------------- |
+| `open`         | `boolean`                 | -       | 제어되는 열림 상태입니다. `onOpenChange`와 함께 넘깁니다. |
+| `defaultOpen`  | `boolean`                 | `false` | 줄이 열린 상태로 시작할지 여부입니다.             |
+| `onOpenChange` | `(open: boolean) => void` | -       | 열림 상태가 바뀔 때 호출됩니다.                   |
+| `className`    | `string`                  | -       | 줄에 적용할 추가 클래스입니다.                    |
+
+### TraceCollapsibleTrigger
+
+줄을 열고 닫는 버튼입니다. 안에 `TraceLine`을 넣습니다. 줄 뒤에 화살표 아이콘을 붙입니다.
+
+| Prop        | 타입     | 기본값 | 설명                              |
+| ----------- | -------- | ------ | --------------------------------- |
+| `className` | `string` | -      | 트리거에 적용할 추가 클래스입니다. |
+
+### TraceCollapsibleContent
+
+펼쳐지는 줄의 세부 내용입니다.
+
+| Prop          | 타입      | 기본값  | 설명                                                                  |
+| ------------- | --------- | ------- | --------------------------------------------------------------------- |
+| `keepMounted` | `boolean` | `false` | 닫혀 있는 동안에도 세부 내용을 마운트해 두어 안쪽 줄의 열림 상태를 유지합니다. |
+| `className`   | `string`  | -       | 콘텐츠에 적용할 추가 클래스입니다.                                    |

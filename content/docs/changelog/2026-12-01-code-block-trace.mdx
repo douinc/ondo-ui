@@ -1,0 +1,12 @@
+---
+title: Code Block and Trace
+description: Add the Code Block and Trace components from shadcn/ui, plus a Shiki hook that highlights code as it streams.
+version: 1.9.0
+---
+
+**v1.9.0**
+
+- Add the `Code Block` registry component for code, terminal output and diffs, with a header, actions, a copy button, line numbers, wrapping, highlighted and diff lines, and a small size for tool output.
+- Add the `Trace` registry component for the steps an agent takes. Each line has an icon, a title, an optional description and a `running`, `error` or `pending` status, and can expand, link out, or open a dialog or sheet.
+- Add the `use-highlighted-code` hook and `lib/highlighter.tsx`. They highlight with Shiki's JavaScript engine, load each language on first use, render ANSI colors, and tokenize only the new lines while code streams. `highlightCode` does the same in a Server Component.
+- Provide English and Korean documentation for both components.

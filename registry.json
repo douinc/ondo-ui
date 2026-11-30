@@ -320,6 +320,22 @@
       ]
     },
     {
+      "name": "code-block",
+      "type": "registry:ui",
+      "description": "Displays code, terminal output and diffs with an optional header, line numbers and a copy button.",
+      "dependencies": ["@tabler/icons-react", "class-variance-authority", "cn"],
+      "registryDependencies": [
+        "@ondo-ui/button",
+        "@ondo-ui/use-highlighted-code"
+      ],
+      "files": [
+        {
+          "path": "components/ui/code-block.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "collapsible",
       "type": "registry:ui",
       "description": "An interactive component which expands/collapses a panel.",
@@ -1032,6 +1048,35 @@
         {
           "path": "components/ui/tooltip.tsx",
           "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "trace",
+      "type": "registry:ui",
+      "description": "The building block for reasoning, tool calls, sources and more.",
+      "dependencies": ["@tabler/icons-react", "cn"],
+      "registryDependencies": ["@ondo-ui/collapsible"],
+      "files": [
+        {
+          "path": "components/ui/trace.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "use-highlighted-code",
+      "type": "registry:hook",
+      "description": "A hook that highlights code with Shiki line by line, tokenizing only new lines while the code streams.",
+      "dependencies": ["shiki"],
+      "files": [
+        {
+          "path": "hooks/use-highlighted-code.ts",
+          "type": "registry:hook"
+        },
+        {
+          "path": "lib/highlighter.tsx",
+          "type": "registry:lib"
         }
       ]
     },
